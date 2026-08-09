@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Netra — Live Spatial Vision Demo</title>
+<style>
+  :root {
+    --bg-main: #090d14;
+    --bg-card: #111823;
+    --bg-card-hover: #16202e;
+    --border-color: #1e2d3d;
+    --border-focus: #3b82f6;
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent-green: #10b981;
+    --accent-blue: #3b82f6;
+    --accent-amber: #f59e0b;
+    --accent-red: #ef4444;
+    --accent-purple: #8b5cf6;
+    --font-stack: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font-stack);
+    background: var(--bg-main);
+    color: var(--text-main);
+    min-height: 100vh;
+    padding: 24px 16px 60px;
+    line-height: 1.5;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .wrap {
+    max-width: 680px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* Header Section */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .brand h1 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .brand .tagline {
+    color: var(--text-muted);
+    font-size: 14px;
+    margin-top: 2px;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .toggle-pill-btn {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    padding: 8px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s ease;
+  }
+  .toggle-pill-btn:hover {
+    border-color: var(--accent-blue);
+    background: var(--bg-card-hover);
+  }
+  .toggle-pill-btn.active {
+    background: rgba(59, 130, 246, 0.15);
+    border-color: var(--accent-blue);
+    color: #60a5fa;
+  }
+
+  /* Camera Container */
+  .video-frame {
+    position: relative;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid var(--border-color);
+    aspect-ratio: 4/3;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  }
+
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  canvas { display: none; }
+
+  /* Scanline animation while thinking */
+  .scanline {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, transparent, var(--accent-blue), transparent);
+    box-shadow: 0 0 15px var(--accent-blue);
+    display: none;
+    z-index: 5;
+  }
+  .video-frame.thinking .scanline {
+    display: block;
+    animation: scan 1.8s infinite ease-in-out;
+  }
+  @keyframes scan {
+    0% { top: 0%; opacity: 0.3; }
+    50% { top: 95%; opacity: 1; }
+    100% { top: 0%; opacity: 0.3; }
+  }
+
+  /* Overlay Pill Badges on Video */
+  .status-pill {
+    position: absolute;
+    top: 14px; left: 14px;
+    background: rgba(9, 13, 20, 0.75);
+    backdrop-filter: blur(8px);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid rgba(255,255,255,0.1);
+    z-index: 10;
+  }
+
+  .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #475569;
+    transition: background 0.3s;
+  }
+  .dot.live { background: var(--accent-green); box-shadow: 0 0 10px var(--accent-green); }
+  .dot.thinking { background: var(--accent-amber); animation: pulse 1s infinite; }
+  .dot.offline { background: var(--accent-purple); box-shadow: 0 0 8px var(--accent-purple); }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  .mode-indicator {
+    position: absolute;
+    top: 14px; right: 14px;
+    background: rgba(9, 13, 20, 0.75);
+    backdrop-filter: blur(8px);
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.1);
+    color: var(--text-muted);
+    z-index: 10;
+  }
+  .mode-indicator.offline-active {
+    color: #c084fc;
+    border-color: rgba(192, 132, 252, 0.4);
+    background: rgba(139, 92, 246, 0.2);
+  }
+
+  /* Controls Grid */
+  .controls-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .button-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  button.main-btn {
+    flex: 1;
+    min-width: 140px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    border: none;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  button.main-btn:active { transform: scale(0.98); }
+  button.main-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  #startBtn { background: var(--accent-green); color: #022c22; }
+  #startBtn:hover:not(:disabled) { background: #34d399; }
+  #stopBtn { background: #1e293b; color: var(--text-main); border: 1px solid var(--border-color); }
+  #stopBtn:hover:not(:disabled) { background: #334155; }
+  #askBtn { background: var(--accent-blue); color: #ffffff; }
+  #askBtn:hover:not(:disabled) { background: #60a5fa; }
+
+  /* Settings Controls Bar */
+  .settings-bar {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 10px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .setting-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .interval-pills {
+    display: flex;
+    background: var(--bg-main);
+    border-radius: 8px;
+    padding: 2px;
+    border: 1px solid var(--border-color);
+  }
+
+  .interval-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .interval-btn.active {
+    background: var(--accent-blue);
+    color: #ffffff;
+  }
+
+  /* Caption Box */
+  .caption-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 18px 20px;
+    min-height: 100px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+  }
+
+  .caption-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .caption-header .label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .caption-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .latency-chip {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border-color);
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .spatial-chip {
+    background: rgba(59, 130, 246, 0.1);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    color: #93c5fd;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .caption-body {
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--text-main);
+    word-break: break-word;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    margin-right: 8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    vertical-align: middle;
+  }
+  .badge.hazard { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+  .badge.person { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
+  .badge.info   { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+  .badge.offline{ background: rgba(139, 92, 246, 0.2); color: #d8b4fe; border: 1px solid rgba(139, 92, 246, 0.4); }
+
+  /* History Panel */
+  .history-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .history-summary {
+    padding: 14px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .history-summary:hover {
+    background: var(--bg-card-hover);
+    color: var(--text-main);
+  }
+
+  .history-list {
+    padding: 0 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .history-item {
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .history-item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  /* Error Box */
+  .error {
+    padding: 12px 16px;
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    border-radius: 12px;
+    font-size: 13px;
+    color: #fca5a5;
+    display: none;
+  }
+
+  .footer-note {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.6;
+    background: rgba(255,255,255,0.02);
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.05);
+  }
+
+  /* =========================================================
+     HIGH CONTRAST VISUAL ACCESSIBILITY MODE (PURE BLACK/WHITE/YELLOW)
+     ========================================================= */
+  body.high-contrast {
+    background: #000000 !important;
+    color: #ffffff !important;
+  }
+
+  body.high-contrast .brand h1 {
+    background: none !important;
+    -webkit-text-fill-color: initial !important;
+    color: #ffff00 !important;
+  }
+
+  body.high-contrast .brand .tagline,
+  body.high-contrast .caption-header .label,
+  body.high-contrast .setting-group,
+  body.high-contrast .history-summary,
+  body.high-contrast .footer-note {
+    color: #ffffff !important;
+  }
+
+  body.high-contrast .video-frame,
+  body.high-contrast .caption-box,
+  body.high-contrast .settings-bar,
+  body.high-contrast .history-panel,
+  body.high-contrast .history-item {
+    background: #000000 !important;
+    border: 3px solid #ffff00 !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  body.high-contrast button {
+    background: #000000 !important;
+    color: #ffff00 !important;
+    border: 3px solid #ffff00 !important;
+    font-weight: 800 !important;
+  }
+  body.high-contrast button:hover:not(:disabled),
+  body.high-contrast button:focus {
+    background: #ffff00 !important;
+    color: #000000 !important;
+    border-color: #ffffff !important;
+    outline: 4px solid #ffffff !important;
+  }
+
+  body.high-contrast .toggle-pill-btn.active {
+    background: #ffff00 !important;
+    color: #000000 !important;
+  }
+
+  body.high-contrast .interval-pills {
+    background: #000000 !important;
+    border: 2px solid #ffffff !important;
+  }
+
+  body.high-contrast .interval-btn {
+    color: #ffffff !important;
+  }
+  body.high-contrast .interval-btn.active {
+    background: #ffff00 !important;
+    color: #000000 !important;
+    font-weight: 800 !important;
+  }
+
+  body.high-contrast .badge {
+    border: 2px solid #ffffff !important;
+    font-size: 12px !important;
+  }
+  body.high-contrast .badge.hazard { background: #ff0000 !important; color: #ffffff !important; }
+  body.high-contrast .badge.person { background: #00ffff !important; color: #000000 !important; }
+  body.high-contrast .badge.info   { background: #ffff00 !important; color: #000000 !important; }
+  body.high-contrast .badge.offline{ background: #ff00ff !important; color: #ffffff !important; }
+
+  body.high-contrast .status-pill,
+  body.high-contrast .mode-indicator {
+    background: #000000 !important;
+    border: 2px solid #ffff00 !important;
+    color: #ffffff !important;
+  }
+
+  body.high-contrast .latency-chip,
+  body.high-contrast .spatial-chip {
+    background: #000000 !important;
+    border: 1.5px solid #ffff00 !important;
+    color: #ffff00 !important;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>👁️ Netra</h1>
+      <div class="tagline">See through sound — spatial AI vision for guide narration</div>
+    </div>
+    <div class="header-actions">
+      <button class="toggle-pill-btn" id="contrastToggleBtn" title="Toggle High Contrast Mode for low-vision users">
+        <span>👁️</span> <span id="contrastBtnText">High Contrast</span>
+      </button>
+      <button class="toggle-pill-btn" id="offlineToggleBtn" title="Toggle Simulated Offline Mode">
+        <span>🔌</span> <span id="offlineBtnText">Offline: OFF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Video Viewport -->
+  <div class="video-frame" id="videoFrame">
+    <div class="scanline"></div>
+    <video id="video" autoplay playsinline muted></video>
+    <div class="status-pill">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">Not started</span>
+    </div>
+    <div class="mode-indicator" id="modeIndicator">Online AI (Gemini 2.5 Flash)</div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <!-- Primary Action Controls -->
+  <div class="controls-grid">
+    <div class="button-row">
+      <button class="main-btn" id="startBtn">▶ Start narrating</button>
+      <button class="main-btn" id="stopBtn" disabled>⏹ Stop</button>
+    </div>
+    <div class="button-row">
+      <button class="main-btn" id="askBtn" disabled>🎤 Ask a question</button>
+    </div>
+  </div>
+
+  <!-- Settings Toolbar -->
+  <div class="settings-bar">
+    <div class="setting-group">
+      <span>⚡ Narration Interval:</span>
+      <div class="interval-pills">
+        <button class="interval-btn" data-ms="3000">3s</button>
+        <button class="interval-btn active" data-ms="5000">5s</button>
+        <button class="interval-btn" data-ms="8000">8s</button>
+      </div>
+    </div>
+    <div class="setting-group">
+      <span>🔊 Audio:</span>
+      <span style="color: var(--accent-green); font-size: 12px; font-weight: 600;">Stereo Spatial Panning + Urgency TTS</span>
+    </div>
+  </div>
+
+  <!-- Live Caption Output Box -->
+  <div class="caption-box">
+    <div class="caption-header">
+      <div class="label"><span>🎙️</span> Netra Assistant</div>
+      <div class="caption-meta">
+        <span class="spatial-chip" id="spatialChip" style="display:none;">🔊 Center</span>
+        <span class="latency-chip" id="latencyChip">⏱️ 0.0s</span>
+      </div>
+    </div>
+    <div class="caption-body" id="caption">
+      Tap "Start narrating" and allow camera access to begin spatial guide narration.
+    </div>
+  </div>
+
+  <!-- Error Alert -->
+  <div class="error" id="errorBox"></div>
+
+  <!-- History Panel -->
+  <details class="history-panel" id="historyPanel" open>
+    <summary class="history-summary">
+      <span>📜 Recent Narration History (Last 5)</span>
+      <span id="historyCount" style="font-size:12px; opacity:0.7;">0 entries</span>
+    </summary>
+    <div class="history-list" id="historyList">
+      <div style="font-size: 13px; color: var(--text-dim); text-align: center; padding: 12px 0;">
+        No narrations captured yet. Start narrating to log live analysis.
+      </div>
+    </div>
+  </details>
+
+  <!-- Technical Context Footer -->
+  <div class="footer-note">
+    <strong>Architecture Note:</strong> Netra captures live frames and processes them through an AI vision model for safety-prioritized guide descriptions. It plays 3D spatial audio beeps (Left / Center / Right) before speaking with urgency-modulated speech synthesis (faster rate & higher pitch for hazards). Switch to <em>Offline Mode</em> to test on-device brightness/spatial heuristic fallback.
+  </div>
+</div>
+
+<script>
+// DOM Elements
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const videoFrame = document.getElementById('videoFrame');
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const askBtn = document.getElementById('askBtn');
+const caption = document.getElementById('caption');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const errorBox = document.getElementById('errorBox');
+const latencyChip = document.getElementById('latencyChip');
+const spatialChip = document.getElementById('spatialChip');
+const contrastToggleBtn = document.getElementById('contrastToggleBtn');
+const contrastBtnText = document.getElementById('contrastBtnText');
+const offlineToggleBtn = document.getElementById('offlineToggleBtn');
+const offlineBtnText = document.getElementById('offlineBtnText');
+const modeIndicator = document.getElementById('modeIndicator');
+const historyList = document.getElementById('historyList');
+const historyCount = document.getElementById('historyCount');
+
+// State Variables
+let stream = null;
+let loopTimer = null;
+let busy = false;
+let running = false;
+let isOfflineMode = false;
+let isHighContrast = false;
+let narrationIntervalMs = 5000;
+let historyLogs = [];
+let audioCtx = null;
+
+// Initialize Web Audio Context lazily on user interaction
+function getAudioContext() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) {
+      audioCtx = new AudioContextClass();
+    }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  return audioCtx;
+}
+
+/* -------------------------------------------------------------------
+   1. SPATIAL AUDIO CUES (Web Audio API Stereo Panner)
+   ------------------------------------------------------------------- */
+function playSpatialBeep(text, isHazard) {
+  const ctx = getAudioContext();
+  const lower = text.toLowerCase();
+  
+  let pan = 0; // -1 = Left, 0 = Center, 1 = Right
+  let directionLabel = 'Center';
+
+  if (/\b(left|left-hand|to the left|on the left|left side)\b/.test(lower)) {
+    pan = -0.85;
+    directionLabel = 'Left ◄';
+  } else if (/\b(right|right-hand|to the right|on the right|right side)\b/.test(lower)) {
+    pan = 0.85;
+    directionLabel = 'Right ►';
+  } else {
+    pan = 0;
+    directionLabel = 'Center ▲';
+  }
+
+  // Update visual spatial indicator chip
+  spatialChip.style.display = 'inline-flex';
+  spatialChip.textContent = `🔊 ${directionLabel}`;
+
+  if (!ctx) return directionLabel;
+
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    // Use higher frequency & distinct waveform for hazards
+    osc.type = isHazard ? 'sawtooth' : 'sine';
+    osc.frequency.setValueAtTime(isHazard ? 880 : 520, ctx.currentTime);
+
+    const now = ctx.currentTime;
+    const duration = 0.18; // 180ms tone
+
+    // Envelope to avoid clicks
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(isHazard ? 0.25 : 0.15, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    // Apply Stereo Panner if supported
+    if (ctx.createStereoPanner) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(pan, now);
+      osc.connect(gain);
+      gain.connect(panner);
+      panner.connect(ctx.destination);
+    } else {
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+    }
+
+    osc.start(now);
+    osc.stop(now + duration + 0.05);
+  } catch (e) {
+    console.warn('Audio play error:', e);
+  }
+
+  return directionLabel;
+}
+
+/* -------------------------------------------------------------------
+   2. URGENCY-BASED SPEECH (Web Speech API Modulation)
+   ------------------------------------------------------------------- */
+function speak(text, isHazard) {
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    
+    if (isHazard) {
+      utter.rate = 1.3;   // Increased rate for urgent hazard alert
+      utter.pitch = 1.25; // Higher pitch for urgency
+    } else {
+      utter.rate = 1.05;  // Calm, natural guide rate
+      utter.pitch = 1.0;
+    }
+    
+    window.speechSynthesis.speak(utter);
+  } catch (e) {
+    /* TTS unsupported, ignore */
+  }
+}
+
+/* -------------------------------------------------------------------
+   3. SIMULATED OFFLINE FALLBACK (Local Pixel Brightness Heuristics)
+   ------------------------------------------------------------------- */
+function analyzeCanvasOffline() {
+  const w = canvas.width, h = canvas.height;
+  if (!w || !h) {
+    return { text: "Low visibility. Unable to analyze frame.", type: "hazard" };
+  }
+
+  const ctx = canvas.getContext('2d');
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const data = imgData.data;
+
+  let totalBrightness = 0;
+  let topBrightness = 0;
+  let bottomBrightness = 0;
+  const totalPixels = w * h;
+  const halfPixels = w * Math.floor(h / 2);
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i+1], b = data[i+2];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    totalBrightness += lum;
+    
+    if ((i / 4) < halfPixels) {
+      topBrightness += lum;
+    } else {
+      bottomBrightness += lum;
+    }
+  }
+
+  const avgLum = totalBrightness / totalPixels;
+  const topAvg = topBrightness / halfPixels;
+  const bottomAvg = bottomBrightness / (totalPixels - halfPixels);
+
+  if (avgLum < 45) {
+    return {
+      text: "Low light environment detected. Move carefully.",
+      type: "hazard"
+    };
+  } else if (avgLum > 215) {
+    return {
+      text: "Bright open space ahead with high sun illumination.",
+      type: "info"
+    };
+  } else if (bottomAvg < topAvg * 0.65) {
+    return {
+      text: "Shadow or step down detected on ground straight ahead.",
+      type: "hazard"
+    };
+  } else if (bottomAvg > topAvg * 1.35) {
+    return {
+      text: "Clear illuminated walkway straight ahead.",
+      type: "info"
+    };
+  } else {
+    return {
+      text: "Open indoor area with clear path detected.",
+      type: "info"
+    };
+  }
+}
+
+/* -------------------------------------------------------------------
+   FRAME CAPTURE & VISION API
+   ------------------------------------------------------------------- */
+function captureFrameBase64() {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (!w || !h) return null;
+  canvas.width = 480;
+  canvas.height = Math.round(480 * (h / w));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.6).split(',')[1];
+}
+
+// Gemini API Key (Can be set via UI, URL query param ?key=..., or input)
+let geminiApiKey = new URLSearchParams(window.location.search).get('key') || "";
+
+async function callVisionAPI(base64Image, question) {
+  const promptText = question
+    ? `You are Netra, a real-time AI vision assistant for a visually impaired user. The user just asked: "${question}". Look at the image and answer in ONE short spoken sentence, directly and naturally, prioritizing safety-relevant details if visible.`
+    : `You are Netra, a real-time AI vision assistant narrating a live camera feed for a visually impaired user, the way a sighted guide would. Describe the scene in ONE short spoken sentence (max 20 words). Prioritize: 1) immediate hazards (steps, vehicles, obstacles, low overhangs), 2) people and their approximate direction (left/right/ahead), 3) only then general surroundings. Be direct, calm, and natural — no preamble, no "I see", just the description as a guide would say it.`;
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent${geminiApiKey ? `?key=${geminiApiKey}` : ''}`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{
+        parts: [
+          { inlineData: { mimeType: "image/jpeg", data: base64Image } },
+          { text: promptText }
+        ]
+      }]
+    })
+  });
+
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    const errMsg = errData.error?.message || response.statusText;
+    throw new Error(`Gemini 2.5 Flash API error (${response.status}): ${errMsg}`);
+  }
+
+  const data = await response.json();
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  return text ? text.trim() : "I couldn't quite make that out.";
+}
+
+function classifyCaption(text) {
+  const lower = text.toLowerCase();
+  const hazardWords = ['step', 'stairs', 'vehicle', 'car', 'obstacle', 'wet', 'low', 'edge', 'traffic', 'careful', 'caution', 'shadow', 'dark'];
+  const personWords = ['person', 'people', 'someone', 'man', 'woman', 'walking toward'];
+  if (hazardWords.some(w => lower.includes(w))) return 'hazard';
+  if (personWords.some(w => lower.includes(w))) return 'person';
+  return 'info';
+}
+
+/* -------------------------------------------------------------------
+   4. HISTORY & LATENCY TRACKING
+   ------------------------------------------------------------------- */
+function addHistoryEntry(text, type, direction, latencySec, isOffline) {
+  const now = new Date();
+  const timeStr = now.toTimeString().split(' ')[0];
+  
+  historyLogs.unshift({
+    timestamp: timeStr,
+    text: text,
+    type: type,
+    direction: direction,
+    latency: latencySec,
+    isOffline: isOffline
+  });
+
+  if (historyLogs.length > 5) {
+    historyLogs.pop();
+  }
+
+  renderHistory();
+}
+
+function renderHistory() {
+  historyCount.textContent = `${historyLogs.length} entries`;
+  if (historyLogs.length === 0) {
+    historyList.innerHTML = `<div style="font-size: 13px; color: var(--text-dim); text-align: center; padding: 12px 0;">No narrations captured yet.</div>`;
+    return;
+  }
+
+  historyList.innerHTML = historyLogs.map(item => {
+    const label = item.type === 'hazard' ? 'Hazard' : item.type === 'person' ? 'Person' : 'Context';
+    const badgeClass = item.isOffline ? 'offline' : item.type;
+    return `
+      <div class="history-item">
+        <div class="history-item-top">
+          <div>
+            <span class="badge ${badgeClass}">${item.isOffline ? 'OFFLINE' : label}</span>
+            <span style="font-weight:600;">${item.direction}</span>
+          </div>
+          <div>⏱️ ${item.latency} | ${item.timestamp}</div>
+        </div>
+        <div style="font-size: 13.5px; color: var(--text-main); margin-top:2px;">"${item.text}"</div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* -------------------------------------------------------------------
+   NARRATION LOOP & TICK
+   ------------------------------------------------------------------- */
+async function narrationTick() {
+  if (busy || !running) return;
+  const img = captureFrameBase64();
+  if (!img) return;
+  
+  busy = true;
+  videoFrame.classList.add('thinking');
+  setStatus(isOfflineMode ? 'offline' : 'thinking', isOfflineMode ? 'Processing (Offline)...' : 'Analyzing frame...');
+  
+  const startTime = performance.now();
+
+  try {
+    let text = "";
+    let type = "info";
+
+    if (isOfflineMode) {
+      // Simulate local rule evaluation instantly
+      const result = analyzeCanvasOffline();
+      text = result.text;
+      type = result.type;
+    } else {
+      text = await callVisionAPI(img, null);
+      type = classifyCaption(text);
+    }
+
+    clearError();
+
+    const elapsedMs = Math.round(performance.now() - startTime);
+    const latencySec = (elapsedMs / 1000).toFixed(2) + 's';
+    latencyChip.textContent = `⏱️ ${latencySec}${isOfflineMode ? ' (Offline)' : ''}`;
+
+    const isHazard = type === 'hazard';
+    const direction = playSpatialBeep(text, isHazard);
+
+    const label = type === 'hazard' ? 'Hazard Alert' : type === 'person' ? 'Person nearby' : 'Context';
+    const badgeClass = isOfflineMode ? 'offline' : type;
+    const badgeText = isOfflineMode ? 'Offline Fallback' : label;
+
+    caption.innerHTML = `<span class="badge ${badgeClass}">${badgeText}</span>${text}`;
+    
+    speak(text, isHazard);
+    addHistoryEntry(text, type, direction, latencySec, isOfflineMode);
+
+    setStatus(isOfflineMode ? 'offline' : 'live', isOfflineMode ? 'Offline Mode Active' : 'Narrating live');
+  } catch (e) {
+    showError('Could not reach the vision model. Toggle "Offline Mode" to run on-device heuristics.');
+    setStatus('', 'Error');
+  } finally {
+    videoFrame.classList.remove('thinking');
+    busy = false;
+  }
+}
+
+async function startNarration() {
+  clearError();
+  getAudioContext(); // Enable AudioContext on click
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  } catch (e) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    } catch (e2) {
+      showError('Camera access was denied or is unavailable. Please allow camera permissions and try again.');
+      return;
+    }
+  }
+
+  video.srcObject = stream;
+  running = true;
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+  askBtn.disabled = false;
+  
+  setStatus(isOfflineMode ? 'offline' : 'live', 'Starting...');
+  narrationTick();
+  loopTimer = setInterval(narrationTick, narrationIntervalMs);
+}
+
+function stopNarration() {
+  running = false;
+  if (loopTimer) clearInterval(loopTimer);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  window.speechSynthesis.cancel();
+  videoFrame.classList.remove('thinking');
+  
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+  askBtn.disabled = true;
+  
+  setStatus('', 'Stopped');
+  caption.textContent = 'Narration stopped.';
+  spatialChip.style.display = 'none';
+}
+
+/* -------------------------------------------------------------------
+   SPEECH RECOGNITION (QUESTION ANSWERING)
+   ------------------------------------------------------------------- */
+async function askQuestion() {
+  getAudioContext();
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  
+  if (!SpeechRecognition) {
+    showError('Voice recognition is not supported in this browser. Try Chrome or Edge.');
+    return;
+  }
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'en-US';
+  recognition.interimResults = false;
+  
+  setStatus('thinking', 'Listening for question...');
+  caption.textContent = 'Listening... Speak your question now.';
+
+  recognition.onresult = async (event) => {
+    const question = event.results[0][0].transcript;
+    caption.innerHTML = `<span class="badge info">You asked</span>${question}`;
+    
+    const img = captureFrameBase64();
+    if (!img) return;
+    
+    videoFrame.classList.add('thinking');
+    setStatus('thinking', 'Analyzing question...');
+    
+    const startTime = performance.now();
+
+    try {
+      let answer = "";
+      if (isOfflineMode) {
+        answer = `Offline fallback answer: Visible environment brightness is moderate.`;
+      } else {
+        answer = await callVisionAPI(img, question);
+      }
+
+      clearError();
+      const elapsedMs = Math.round(performance.now() - startTime);
+      const latencySec = (elapsedMs / 1000).toFixed(2) + 's';
+      latencyChip.textContent = `⏱️ ${latencySec}`;
+
+      const type = classifyCaption(answer);
+      const isHazard = type === 'hazard';
+      const direction = playSpatialBeep(answer, isHazard);
+
+      caption.innerHTML = `<span class="badge info">Answer</span>${answer}`;
+      speak(answer, isHazard);
+      addHistoryEntry(`[Q: ${question}] ${answer}`, 'info', direction, latencySec, isOfflineMode);
+
+      setStatus(isOfflineMode ? 'offline' : 'live', isOfflineMode ? 'Offline Mode' : 'Narrating live');
+    } catch (e) {
+      showError('Could not reach the vision model for question answering.');
+    } finally {
+      videoFrame.classList.remove('thinking');
+    }
+  };
+
+  recognition.onerror = () => {
+    setStatus(isOfflineMode ? 'offline' : 'live', isOfflineMode ? 'Offline Mode' : 'Narrating live');
+    showError('Voice recognition did not capture audio clearly. Please try again.');
+  };
+
+  recognition.start();
+}
+
+/* -------------------------------------------------------------------
+   5. TOGGLE HANDLERS (CONTRAST, OFFLINE, INTERVALS)
+   ------------------------------------------------------------------- */
+contrastToggleBtn.addEventListener('click', () => {
+  isHighContrast = !isHighContrast;
+  document.body.classList.toggle('high-contrast', isHighContrast);
+  contrastToggleBtn.classList.toggle('active', isHighContrast);
+  contrastBtnText.textContent = isHighContrast ? 'High Contrast: ON' : 'High Contrast';
+});
+
+offlineToggleBtn.addEventListener('click', () => {
+  isOfflineMode = !isOfflineMode;
+  offlineToggleBtn.classList.toggle('active', isOfflineMode);
+  offlineBtnText.textContent = isOfflineMode ? 'Offline: ON' : 'Offline: OFF';
+  
+  if (isOfflineMode) {
+    modeIndicator.textContent = 'Offline (Local Heuristic)';
+    modeIndicator.classList.add('offline-active');
+  } else {
+    modeIndicator.textContent = 'Online AI (Gemini 2.5 Flash)';
+    modeIndicator.classList.remove('offline-active');
+  }
+
+  if (running) {
+    setStatus(isOfflineMode ? 'offline' : 'live', isOfflineMode ? 'Switched to Offline Mode' : 'Switched to Online AI');
+  }
+});
+
+// Interval Pills Control
+document.querySelectorAll('.interval-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.interval-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    narrationIntervalMs = parseInt(btn.dataset.ms);
+
+    if (running) {
+      if (loopTimer) clearInterval(loopTimer);
+      loopTimer = setInterval(narrationTick, narrationIntervalMs);
+    }
+  });
+});
+
+// Helper Functions
+function showError(msg) {
+  errorBox.style.display = 'block';
+  errorBox.textContent = msg;
+}
+function clearError() {
+  errorBox.style.display = 'none';
+}
+function setStatus(state, text) {
+  statusDot.className = 'dot' + (state ? ' ' + state : '');
+  statusText.textContent = text;
+}
+
+// Event Listeners
+startBtn.addEventListener('click', startNarration);
+stopBtn.addEventListener('click', stopNarration);
+askBtn.addEventListener('click', askQuestion);
+</script>
+</body>
+</html>
